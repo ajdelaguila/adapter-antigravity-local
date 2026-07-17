@@ -13,13 +13,15 @@ export const ALLOWED_ANTIGRAVITY_LOCAL_MODELS = new Set([
   "gemini-3.5-flash",
   "gemini-3.1-pro-high",
   "gemini-3.1-pro-low",
+  "claude-sonnet-4.6-thinking",
+  "claude-opus-4.6-thinking",
   "gpt-oss-120b",
 ]);
 
 export function assertAllowedAntigravityModel(model: string): void {
   if (!ALLOWED_ANTIGRAVITY_LOCAL_MODELS.has(model)) {
     throw new Error(
-      `Antigravity model "${model}" is not allowed in this Paperclip instance. Use Gemini or GPT-OSS routes only.`,
+      `Antigravity model "${model}" is not allowed in this Paperclip instance. Use a known Antigravity route.`,
     );
   }
 }
@@ -28,6 +30,8 @@ export const models: AntigravityModelDefinition[] = [
   { id: "gemini-3.5-flash", label: "Gemini 3.5 Flash (Medium)" },
   { id: "gemini-3.1-pro-high", label: "Gemini 3.1 Pro (High)" },
   { id: "gemini-3.1-pro-low", label: "Gemini 3.1 Pro (Low)" },
+  { id: "claude-sonnet-4.6-thinking", label: "Claude Sonnet 4.6 (Thinking)" },
+  { id: "claude-opus-4.6-thinking", label: "Claude Opus 4.6 (Thinking)" },
   { id: "gpt-oss-120b", label: "GPT-OSS 120B (Medium)" },
 ];
 
@@ -68,7 +72,7 @@ Operational fields:
 Notes:
 - Runs use positional prompt arguments.
 - Authentication utilizes the native OS keyring or ANTIGRAVITY_API_KEY environment variable.
-- This hardened local copy only allows Gemini and GPT-OSS Antigravity routes.
+- This hardened local copy only allows known Antigravity model routes.
 `;
 
 export function createServerAdapter(): ServerAdapterModule {

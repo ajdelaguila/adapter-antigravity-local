@@ -134,9 +134,9 @@ describe("antigravity local execution", () => {
     expect(options.env.ANTIGRAVITY_MODEL).toBe("gemini-3.1-pro-high");
   });
 
-  it("rejects Claude routes even when supplied through adapter config", async () => {
-    await expect(execute({
-      runId: "run-local-reject-claude",
+  it("allows Anthropic routes exposed by Antigravity", async () => {
+    await execute({
+      runId: "run-local-claude",
       agent: {
         id: "agent-1",
         companyId: "company-1",
@@ -153,6 +153,41 @@ describe("antigravity local execution", () => {
       config: {
         command: "agy",
         model: "claude-sonnet-4.6-thinking",
+      },
+      context: {
+        paperclipWorkspace: {
+          cwd: "/home/user/workspace",
+          source: "project_primary",
+        },
+      },
+      onLog: async () => {},
+    });
+
+    const callArgs = runAdapterExecutionTargetProcess.mock.calls[0] as unknown as [string, unknown, string, string[], { env: Record<string, string> }];
+    const options = callArgs[4];
+
+    expect(options.env.ANTIGRAVITY_MODEL).toBe("claude-sonnet-4.6-thinking");
+  });
+
+  it("rejects unknown routes even when supplied through adapter config", async () => {
+    await expect(execute({
+      runId: "run-local-reject-unknown",
+      agent: {
+        id: "agent-1",
+        companyId: "company-1",
+        name: "Antigravity CEO",
+        adapterType: "antigravity_local",
+        adapterConfig: {},
+      },
+      runtime: {
+        sessionId: null,
+        sessionParams: null,
+        sessionDisplayId: null,
+        taskKey: null,
+      },
+      config: {
+        command: "agy",
+        model: "not-a-real-antigravity-model",
       },
       context: {
         paperclipWorkspace: {
