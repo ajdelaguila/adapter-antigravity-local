@@ -76,7 +76,9 @@ export interface AntigravityRawConfigValues {
   envVars?: string;
   /** Dictionary containing the structured environment bindings (plain or secret_ref). */
   envBindings?: unknown;
-  /** If true, dangerously bypasses the operating system security sandbox. */
+  /** If true, bypasses Antigravity permission prompts. Disabled by default in this hardened copy. */
+  dangerouslySkipPermissions?: boolean;
+  /** If true, disables Antigravity sandbox mode. */
   dangerouslyBypassSandbox?: boolean;
   /** The global run timeout in seconds for agent execution. */
   timeoutSec?: unknown;
@@ -97,7 +99,7 @@ export interface AntigravityAdapterConfig {
   instructionsFilePath?: string;
   /** The compiled template of the orchestrator agent prompt. */
   promptTemplate?: string;
-  /** The unique model identifier (e.g., "claude-sonnet-4.6-thinking" or "auto"). */
+  /** The unique allowed model identifier, such as "gemini-3.1-pro-high". */
   model: string;
   /** The executable binary command. Typically resolves to "agy". */
   command?: string;
@@ -107,6 +109,8 @@ export interface AntigravityAdapterConfig {
   args?: string[];
   /** Strongly-typed collection of environment variables injected into the child process. */
   env?: EnvBindings;
+  /** If true, bypasses Antigravity permission prompts. Disabled by default in this hardened copy. */
+  dangerouslySkipPermissions?: boolean;
   /** Indicates whether CLI terminal and file system security restrictions are enabled. */
   sandbox?: boolean;
   /** The inactivity timeout in seconds. Zero indicates unlimited execution time. */
@@ -141,7 +145,7 @@ export interface AntigravitySessionParams extends Record<string, unknown> {
  * Structured definition of a model supported by the adapter, mapped to Paperclip's graphical interface.
  */
 export interface AntigravityModelDefinition {
-  /** Technical ID passed to the ANTIGRAVITY_MODEL environment variable (e.g., "claude-sonnet-4.6-thinking"). */
+  /** Technical ID passed to the ANTIGRAVITY_MODEL environment variable. */
   id: string;
   /** User-friendly label displayed in Paperclip's web console (e.g., "Claude Sonnet 4.6 (Thinking)"). */
   label: string;

@@ -8,15 +8,26 @@ export const label = "Antigravity CLI (local)";
 // O Antigravity usa scripts diretos de instalação (Go bin) em vez de NPM
 export const SANDBOX_INSTALL_COMMAND = "curl -sSL https://antigravity.google/install.sh | bash";
 
-export const DEFAULT_ANTIGRAVITY_LOCAL_MODEL = "auto";
+export const DEFAULT_ANTIGRAVITY_LOCAL_MODEL = "gemini-3.1-pro-high";
+export const ALLOWED_ANTIGRAVITY_LOCAL_MODELS = new Set([
+  "gemini-3.5-flash",
+  "gemini-3.1-pro-high",
+  "gemini-3.1-pro-low",
+  "gpt-oss-120b",
+]);
+
+export function assertAllowedAntigravityModel(model: string): void {
+  if (!ALLOWED_ANTIGRAVITY_LOCAL_MODELS.has(model)) {
+    throw new Error(
+      `Antigravity model "${model}" is not allowed in this Paperclip instance. Use Gemini or GPT-OSS routes only.`,
+    );
+  }
+}
 
 export const models: AntigravityModelDefinition[] = [
-  { id: DEFAULT_ANTIGRAVITY_LOCAL_MODEL, label: "Auto (Use global configured default)" },
   { id: "gemini-3.5-flash", label: "Gemini 3.5 Flash (Medium)" },
   { id: "gemini-3.1-pro-high", label: "Gemini 3.1 Pro (High)" },
   { id: "gemini-3.1-pro-low", label: "Gemini 3.1 Pro (Low)" },
-  { id: "claude-sonnet-4.6-thinking", label: "Claude Sonnet 4.6 (Thinking)" },
-  { id: "claude-opus-4.6-thinking", label: "Claude Opus 4.6 (Thinking)" },
   { id: "gpt-oss-120b", label: "GPT-OSS 120B (Medium)" },
 ];
 
@@ -24,7 +35,7 @@ export const modelProfiles: AntigravityModelProfileDefinition[] = [
   {
     key: "cheap",
     label: "Cheap",
-    description: "Use Gemini 3.5 Flash for faster, cost-effective routing.",
+    description: "Use Gemini 3.5 Flash for faster routing.",
     adapterConfig: {
       model: "gemini-3.5-flash",
     },
@@ -57,6 +68,7 @@ Operational fields:
 Notes:
 - Runs use positional prompt arguments.
 - Authentication utilizes the native OS keyring or ANTIGRAVITY_API_KEY environment variable.
+- This hardened local copy only allows Gemini and GPT-OSS Antigravity routes.
 `;
 
 export function createServerAdapter(): ServerAdapterModule {

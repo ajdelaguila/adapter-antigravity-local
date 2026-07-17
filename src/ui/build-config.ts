@@ -112,6 +112,9 @@ export function buildAntigravityLocalConfig(v: CreateConfigValues): AntigravityA
   if (v.instructionsFilePath) {
     ac.instructionsFilePath = v.instructionsFilePath;
   }
+  if (v.dangerouslySkipPermissions) {
+    ac.dangerouslySkipPermissions = true;
+  }
   
   const env = parseEnvBindings(v.envBindings) as EnvBindings;
   const legacy = parseEnvVars(v.envVars);

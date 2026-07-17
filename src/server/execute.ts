@@ -37,7 +37,11 @@ import {
   renderTemplate,
   DEFAULT_PAPERCLIP_AGENT_PROMPT_TEMPLATE,
 } from "@paperclipai/adapter-utils/server-utils";
-import { DEFAULT_ANTIGRAVITY_LOCAL_MODEL, SANDBOX_INSTALL_COMMAND } from "../index.js";
+import {
+  assertAllowedAntigravityModel,
+  DEFAULT_ANTIGRAVITY_LOCAL_MODEL,
+  SANDBOX_INSTALL_COMMAND,
+} from "../index.js";
 import { firstNonEmptyLine } from "../utils.js";
 
 const __moduleDir = path.dirname(fileURLToPath(import.meta.url));
@@ -84,13 +88,12 @@ function buildExecutionEnvironment(
   model: string,
   authToken: string | null | undefined
 ): { env: Record<string, string>; envConfig: Record<string, unknown> } {
+  assertAllowedAntigravityModel(model);
   const envConfig = parseObject(config.env);
   const env: Record<string, string> = { ...buildPaperclipEnv(agent) };
   env.PAPERCLIP_RUN_ID = runId;
 
-  if (model && model !== DEFAULT_ANTIGRAVITY_LOCAL_MODEL) {
-    env.ANTIGRAVITY_MODEL = model;
-  }
+  env.ANTIGRAVITY_MODEL = model;
 
   if (authToken && typeof envConfig.PAPERCLIP_API_KEY !== "string") {
     env.PAPERCLIP_API_KEY = authToken;
@@ -142,6 +145,7 @@ function compileAgyArguments(
   resumeSessionId: string | null,
   workspaces: unknown[],
   sandbox: boolean,
+  skipPermissions: boolean,
   extraArgs: string[]
 ): string[] {
   const args = ["--print", prompt];
@@ -157,7 +161,9 @@ function compileAgyArguments(
     }
   }
 
-  args.push("--dangerously-skip-permissions");
+  if (skipPermissions) {
+    args.push("--dangerously-skip-permissions");
+  }
   if (sandbox) {
     args.push("--sandbox");
   }
@@ -186,7 +192,9 @@ export async function execute(ctx: AdapterExecutionContext): Promise<AdapterExec
   const promptTemplate = asString(config.promptTemplate, DEFAULT_PAPERCLIP_AGENT_PROMPT_TEMPLATE);
   const command = asString(config.command, "agy");
   const model = asString(config.model, DEFAULT_ANTIGRAVITY_LOCAL_MODEL).trim();
+  assertAllowedAntigravityModel(model);
   const sandbox = asBoolean(config.sandbox, false);
+  const skipPermissions = asBoolean(config.dangerouslySkipPermissions, false);
 
   const workspaceContext = parseObject(context.paperclipWorkspace);
   const { cwd, effectiveWorkspaceCwd } = await resolveEffectiveCwd(config, workspaceContext);
@@ -294,7 +302,7 @@ export async function execute(ctx: AdapterExecutionContext): Promise<AdapterExec
 
   const runAttempt = async (resumeSessionId: string | null) => {
     const workspaces = Array.isArray(context.paperclipWorkspaces) ? context.paperclipWorkspaces : [];
-    const args = compileAgyArguments(prompt, resumeSessionId, workspaces, sandbox, extraArgs);
+    const args = compileAgyArguments(prompt, resumeSessionId, workspaces, sandbox, skipPermissions, extraArgs);
     
     if (onMeta) {
       await onMeta({

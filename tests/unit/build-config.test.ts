@@ -131,6 +131,14 @@ describe("UI build-config mapper", () => {
     expect(bypassed.sandbox).toBe(false);
   });
 
+  it("keeps permission bypass disabled unless explicitly requested", () => {
+    const defaultConfig = buildAntigravityLocalConfig({});
+    expect(defaultConfig.dangerouslySkipPermissions).toBeUndefined();
+
+    const bypassed = buildAntigravityLocalConfig({ dangerouslySkipPermissions: true });
+    expect(bypassed.dangerouslySkipPermissions).toBe(true);
+  });
+
   /**
    * Scenario: Commas delimited arguments parsing.
    */

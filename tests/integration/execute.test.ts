@@ -53,7 +53,7 @@ describe("antigravity local execution", () => {
 
   /**
    * Assures that a basic local run correctly resolves and spawns the `agy` process
-   * with the expected prompt and unattended permission flags.
+   * with the expected prompt and without unattended permission bypass.
    */
   it("successfully invokes agy with local command and correct prompt", async () => {
     const result = await execute({
@@ -90,7 +90,7 @@ describe("antigravity local execution", () => {
     const callArgs = runAdapterExecutionTargetProcess.mock.calls[0] as unknown as [string, unknown, string, string[]];
     const cliArgs = callArgs[3];
     expect(cliArgs).toContain("--print");
-    expect(cliArgs).toContain("--dangerously-skip-permissions");
+    expect(cliArgs).not.toContain("--dangerously-skip-permissions");
   });
 
   /**
@@ -115,7 +115,7 @@ describe("antigravity local execution", () => {
       },
       config: {
         command: "agy",
-        model: "claude-sonnet-4.6-thinking",
+        model: "gemini-3.1-pro-high",
       },
       context: {
         paperclipWorkspace: {
@@ -131,7 +131,71 @@ describe("antigravity local execution", () => {
     const options = callArgs[4];
 
     expect(cliArgs).not.toContain("--model");
-    expect(options.env.ANTIGRAVITY_MODEL).toBe("claude-sonnet-4.6-thinking");
+    expect(options.env.ANTIGRAVITY_MODEL).toBe("gemini-3.1-pro-high");
+  });
+
+  it("rejects Claude routes even when supplied through adapter config", async () => {
+    await expect(execute({
+      runId: "run-local-reject-claude",
+      agent: {
+        id: "agent-1",
+        companyId: "company-1",
+        name: "Antigravity CEO",
+        adapterType: "antigravity_local",
+        adapterConfig: {},
+      },
+      runtime: {
+        sessionId: null,
+        sessionParams: null,
+        sessionDisplayId: null,
+        taskKey: null,
+      },
+      config: {
+        command: "agy",
+        model: "claude-sonnet-4.6-thinking",
+      },
+      context: {
+        paperclipWorkspace: {
+          cwd: "/home/user/workspace",
+          source: "project_primary",
+        },
+      },
+      onLog: async () => {},
+    })).rejects.toThrow(/not allowed/);
+  });
+
+  it("only adds permission bypass when explicitly configured", async () => {
+    await execute({
+      runId: "run-local-bypass",
+      agent: {
+        id: "agent-1",
+        companyId: "company-1",
+        name: "Antigravity CEO",
+        adapterType: "antigravity_local",
+        adapterConfig: {},
+      },
+      runtime: {
+        sessionId: null,
+        sessionParams: null,
+        sessionDisplayId: null,
+        taskKey: null,
+      },
+      config: {
+        command: "agy",
+        dangerouslySkipPermissions: true,
+      },
+      context: {
+        paperclipWorkspace: {
+          cwd: "/home/user/workspace",
+          source: "project_primary",
+        },
+      },
+      onLog: async () => {},
+    });
+
+    const callArgs = runAdapterExecutionTargetProcess.mock.calls[0] as unknown as [string, unknown, string, string[]];
+    const cliArgs = callArgs[3];
+    expect(cliArgs).toContain("--dangerously-skip-permissions");
   });
 
   /**

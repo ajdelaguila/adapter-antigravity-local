@@ -30,7 +30,11 @@ import {
   describeAdapterExecutionTarget,
   resolveAdapterExecutionTargetCwd,
 } from "@paperclipai/adapter-utils/execution-target";
-import { DEFAULT_ANTIGRAVITY_LOCAL_MODEL, SANDBOX_INSTALL_COMMAND } from "../index.js";
+import {
+  assertAllowedAntigravityModel,
+  DEFAULT_ANTIGRAVITY_LOCAL_MODEL,
+  SANDBOX_INSTALL_COMMAND,
+} from "../index.js";
 import { detectAntigravityAuthRequired, detectAntigravityQuotaExhausted } from "./parse.js";
 import { firstNonEmptyLine, commandLooksLike, isNonEmptyString } from "../utils.js";
 
@@ -119,9 +123,8 @@ function resolveExecutionEnvironment(config: Record<string, unknown>): Record<st
   }
 
   const model = asString(config.model, DEFAULT_ANTIGRAVITY_LOCAL_MODEL).trim();
-  if (model && model !== DEFAULT_ANTIGRAVITY_LOCAL_MODEL) {
-    env.ANTIGRAVITY_MODEL = model;
-  }
+  assertAllowedAntigravityModel(model);
+  env.ANTIGRAVITY_MODEL = model;
 
   return env;
 }
@@ -189,6 +192,7 @@ async function performHelloTelemetryProbe(
   }
 
   const sandbox = asBoolean(config.sandbox, false);
+  const skipPermissions = asBoolean(config.dangerouslySkipPermissions, false);
   const helloProbeTimeoutSec = Math.max(1, asNumber(config.helloProbeTimeoutSec, 60));
   
   const extraArgs = (() => {
@@ -198,7 +202,9 @@ async function performHelloTelemetryProbe(
   })();
 
   const args = ["--print", "Respond with hello."];
-  args.push("--dangerously-skip-permissions");
+  if (skipPermissions) {
+    args.push("--dangerously-skip-permissions");
+  }
   if (sandbox) {
     args.push("--sandbox");
   }
