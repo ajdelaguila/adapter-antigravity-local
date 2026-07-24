@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   ALLOWED_ANTIGRAVITY_MODELS,
-  assertGovernedAntigravityArguments,
+  assertNoLegacyAntigravityArguments,
   DEFAULT_ANTIGRAVITY_LOCAL_MODEL,
   modelProfiles,
   models,
@@ -34,12 +34,13 @@ describe("Antigravity model inventory", () => {
     }
   });
 
-  it("does not classify unsupported short aliases as governed overrides", () => {
+  it("allows an empty legacy argument source", () => {
+    expect(() => assertNoLegacyAntigravityArguments([], "extraArgs")).not.toThrow();
+  });
+
+  it("rejects every nonempty legacy argument source with a migration error", () => {
     expect(() =>
-      assertGovernedAntigravityArguments(
-        ["-m", "gpt-oss-120b-medium", "-y"],
-        "extraArgs",
-      ),
-    ).not.toThrow();
+      assertNoLegacyAntigravityArguments(["unreviewed-value"], "args"),
+    ).toThrow(/legacy args arguments.*remove.*named configuration fields/i);
   });
 });

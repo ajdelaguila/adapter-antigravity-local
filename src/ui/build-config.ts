@@ -7,13 +7,16 @@
  */
 
 import type { CreateConfigValues } from "@paperclipai/adapter-utils";
-import { DEFAULT_ANTIGRAVITY_LOCAL_MODEL } from "../index.js";
+import {
+  assertNoLegacyAntigravityArguments,
+  DEFAULT_ANTIGRAVITY_LOCAL_MODEL,
+} from "../index.js";
 import type {
   AntigravityAdapterConfig,
   AntigravityRawConfigValues,
   EnvBindings,
 } from "../types.js";
-import { parseCommaArgs, parseMultilineLines } from "../utils.js";
+import { parseMultilineLines } from "../utils.js";
 
 export type AntigravityCreateConfigValues = CreateConfigValues & AntigravityRawConfigValues;
 
@@ -101,7 +104,7 @@ function parseEnvBindings(bindings: unknown): Record<string, unknown> {
 
 /**
  * Builds the strongly-typed Antigravity local config structure from Web UI values.
- * Applies model fallbacks, sandboxing bypass, extra args parsing, and merges legacy env vars.
+ * Applies model fallbacks, sandboxing controls, and legacy environment variable migration.
  *
  * @param v - Raw configuration values captured by Paperclip's Web UI.
  * @returns A validated, fully-typed Antigravity configuration structure.
@@ -109,6 +112,9 @@ function parseEnvBindings(bindings: unknown): Record<string, unknown> {
 export function buildAntigravityLocalConfig(
   v: AntigravityCreateConfigValues,
 ): AntigravityAdapterConfig {
+  assertNoLegacyAntigravityArguments(v.extraArgs, "extraArgs");
+  assertNoLegacyAntigravityArguments(v.args, "args");
+
   const ac: AntigravityAdapterConfig = {
     model: v.model || DEFAULT_ANTIGRAVITY_LOCAL_MODEL,
     timeoutSec: 0,
@@ -135,9 +141,6 @@ export function buildAntigravityLocalConfig(
 
   if (v.command) {
     ac.command = v.command;
-  }
-  if (v.extraArgs) {
-    ac.extraArgs = parseCommaArgs(v.extraArgs);
   }
   if (v.dangerouslySkipPermissions === true) {
     ac.dangerouslySkipPermissions = true;

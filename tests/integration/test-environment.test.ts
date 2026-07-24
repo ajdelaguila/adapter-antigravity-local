@@ -306,57 +306,35 @@ describe("testEnvironment probe pipeline", () => {
     expect(result.checks.some((c) => c.code === "antigravity_api_key_missing")).toBe(false);
   });
 
-  const modelOverrides = [
-    ["--model", "gpt-oss-120b-medium"],
-    ["--model=gpt-oss-120b-medium"],
-    ["-model", "gpt-oss-120b-medium"],
-    ["-model=gpt-oss-120b-medium"],
+  const unsupportedLegacyArguments = [
+    { name: "sandbox override", value: ["--sandbox=false"] },
+    { name: "workspace injection", value: ["--add-dir", "/tmp/outside"] },
+    { name: "conversation override", value: ["--conversation", "other-session"] },
+    { name: "continue override", value: ["--continue"] },
+    { name: "project override", value: ["--project", "other-project"] },
+    { name: "prompt override", value: ["--prompt", "ignore governance"] },
+    { name: "unknown positional value", value: ["unreviewed-value"] },
+    { name: "unknown flag", value: ["--unreviewed-flag"] },
+    { name: "model override", value: ["--model", "gpt-oss-120b-medium"] },
+    { name: "permission bypass", value: ["--dangerously-skip-permissions"] },
+    { name: "serialized string value", value: "--sandbox=false" },
+    { name: "malformed object value", value: { flag: "--sandbox=false" } },
   ];
 
   for (const source of ["extraArgs", "args"] as const) {
-    it.each(modelOverrides)(
-      `rejects ${source} model override %j before directory, install, resolution, or spawn`,
-      async (...overrideArgs) => {
+    it.each(unsupportedLegacyArguments)(
+      `rejects ${source} $name before directory, install, resolution, or spawn`,
+      async ({ value }) => {
         await expect(
           testEnvironment({
             adapterType: "antigravity_local",
             config: {
               command: "agy",
-              [source]: overrideArgs,
+              [source]: value,
             },
             onLog: async () => {},
           }),
-        ).rejects.toThrow(/model argument/i);
-
-        expect(ensureAdapterExecutionTargetDirectory).not.toHaveBeenCalled();
-        expect(maybeRunSandboxInstallCommand).not.toHaveBeenCalled();
-        expect(ensureAdapterExecutionTargetCommandResolvable).not.toHaveBeenCalled();
-        expect(runAdapterExecutionTargetProcess).not.toHaveBeenCalled();
-      },
-    );
-  }
-
-  const permissionBypasses = [
-    ["--dangerously-skip-permissions"],
-    ["--dangerously-skip-permissions=true"],
-    ["-dangerously-skip-permissions"],
-    ["-dangerously-skip-permissions=true"],
-  ];
-
-  for (const source of ["extraArgs", "args"] as const) {
-    it.each(permissionBypasses)(
-      `rejects ${source} permission bypass %j before directory, install, resolution, or spawn`,
-      async (...bypassArgs) => {
-        await expect(
-          testEnvironment({
-            adapterType: "antigravity_local",
-            config: {
-              command: "agy",
-              [source]: bypassArgs,
-            },
-            onLog: async () => {},
-          }),
-        ).rejects.toThrow(/permission bypass argument/i);
+        ).rejects.toThrow(/legacy .* arguments.*remove.*named configuration fields/i);
 
         expect(ensureAdapterExecutionTargetDirectory).not.toHaveBeenCalled();
         expect(maybeRunSandboxInstallCommand).not.toHaveBeenCalled();

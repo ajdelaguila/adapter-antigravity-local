@@ -18,7 +18,6 @@ import {
   asBoolean,
   asNumber,
   asString,
-  asStringArray,
   ensurePathInEnv,
   parseObject,
 } from "@paperclipai/adapter-utils/server-utils";
@@ -32,7 +31,7 @@ import {
 } from "@paperclipai/adapter-utils/execution-target";
 import {
   assertAllowedAntigravityModel,
-  assertGovernedAntigravityArguments,
+  assertNoLegacyAntigravityArguments,
   DEFAULT_ANTIGRAVITY_LOCAL_MODEL,
   SANDBOX_INSTALL_COMMAND,
 } from "../index.js";
@@ -182,7 +181,6 @@ function checkApiCredentials(
  * @param model - The validated model route.
  * @param sandbox - Whether the Agy sandbox flag is enabled.
  * @param dangerouslySkipPermissions - Whether the named permission bypass gate is enabled.
- * @param extraArgs - Validated free form arguments.
  * @param probePrompt - Bounded transport probe prompt.
  * @param helloProbeTimeoutSec - Probe timeout in seconds.
  * @param checks - Accumulator array to push results into.
@@ -196,7 +194,6 @@ async function performTransportProbe(
   model: string,
   sandbox: boolean,
   dangerouslySkipPermissions: boolean,
-  extraArgs: string[],
   probePrompt: string,
   helloProbeTimeoutSec: number,
   checks: AdapterEnvironmentCheck[],
@@ -217,9 +214,6 @@ async function performTransportProbe(
   }
   if (sandbox) {
     args.push("--sandbox");
-  }
-  if (extraArgs.length > 0) {
-    args.push(...extraArgs);
   }
   args.push("--print", probePrompt);
 
@@ -304,17 +298,14 @@ export async function testEnvironment(
   const model = asString(config.model, DEFAULT_ANTIGRAVITY_LOCAL_MODEL).trim();
   const sandbox = asBoolean(config.sandbox, false);
   const dangerouslySkipPermissions = asBoolean(config.dangerouslySkipPermissions, false);
-  const fromExtraArgs = asStringArray(config.extraArgs);
-  const fromLegacyArgs = asStringArray(config.args);
-  const extraArgs = fromExtraArgs.length > 0 ? fromExtraArgs : fromLegacyArgs;
   const defaultProbePrompt = "Respond with hello.";
   const configuredProbePrompt = asString(config.probePrompt, "").trim();
   const probePrompt = (configuredProbePrompt || defaultProbePrompt).slice(0, 2000);
   const helloProbeTimeoutSec = Math.max(1, asNumber(config.helloProbeTimeoutSec, 60));
 
   assertAllowedAntigravityModel(model);
-  assertGovernedAntigravityArguments(fromExtraArgs, "extraArgs");
-  assertGovernedAntigravityArguments(fromLegacyArgs, "args");
+  assertNoLegacyAntigravityArguments(config.extraArgs, "extraArgs");
+  assertNoLegacyAntigravityArguments(config.args, "args");
 
   const target = ctx.executionTarget ?? null;
   const targetIsRemote = target?.kind === "remote";
@@ -389,7 +380,6 @@ export async function testEnvironment(
       model,
       sandbox,
       dangerouslySkipPermissions,
-      extraArgs,
       probePrompt,
       helloProbeTimeoutSec,
       checks,

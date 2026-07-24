@@ -62,22 +62,19 @@ export function assertAllowedAntigravityModel(
   }
 }
 
-export function assertGovernedAntigravityArguments(
-  args: readonly string[],
+export function assertNoLegacyAntigravityArguments(
+  value: unknown,
   source: "extraArgs" | "args",
 ): void {
-  for (const rawArg of args) {
-    const arg = rawArg.trim();
-    if (/^--?model(?:=|$)/.test(arg)) {
-      throw new Error(
-        `Forbidden model argument "${rawArg}" in ${source}. Configure the model through the named model field.`,
-      );
-    }
-    if (/^--?dangerously-skip-permissions(?:=|$)/.test(arg)) {
-      throw new Error(
-        `Forbidden permission bypass argument "${rawArg}" in ${source}. Use the named dangerouslySkipPermissions gate.`,
-      );
-    }
+  const isEmpty =
+    value === undefined ||
+    value === null ||
+    value === "" ||
+    (Array.isArray(value) && value.length === 0);
+  if (!isEmpty) {
+    throw new Error(
+      `Legacy ${source} arguments are no longer supported. Remove them and use named configuration fields before reloading this adapter.`,
+    );
   }
 }
 
@@ -96,7 +93,6 @@ Core fields:
 * promptTemplate (string, optional): run prompt template.
 * model (string, optional): approved Antigravity model ID. Defaults to ${DEFAULT_ANTIGRAVITY_LOCAL_MODEL}.
 * command (string, optional): defaults to "agy".
-* extraArgs (string[], optional): additional CLI arguments. Model and permission bypass flags are forbidden.
 * env (object, optional): environment variables.
 * dangerouslySkipPermissions (boolean, optional): explicit permission bypass gate. Defaults to false.
 * probePrompt (string, optional): bounded transport probe prompt.
@@ -108,6 +104,7 @@ Operational fields:
 Notes:
 * Runs pass the selected model through both ANTIGRAVITY_MODEL and the explicit --model flag.
 * All governed flags precede --print, and the prompt is the final argument.
+* Legacy extraArgs and args values must be removed and replaced with named configuration fields before reload.
 * Authentication uses the native OS keyring or ANTIGRAVITY_API_KEY environment variable.
 `;
 

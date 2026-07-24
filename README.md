@@ -3,7 +3,7 @@
 [![npm version](https://img.shields.io/npm/v/@weslleycapelari/adapter-antigravity-local.svg?style=flat-square)](https://www.npmjs.com/package/@weslleycapelari/adapter-antigravity-local)
 [![Build & Test Status](https://img.shields.io/github/actions/workflow/status/weslleycapelari/adapter-antigravity-local/publish.yml?style=flat-square)](https://github.com/weslleycapelari/adapter-antigravity-local/actions)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg?style=flat-square)](LICENSE)
-[![Tests Passed](https://img.shields.io/badge/Tests--Passed-106%20/%20106-brightgreen?style=flat-square)](tests)
+[![Tests Passed](https://img.shields.io/badge/Tests--Passed-124%20/%20124-brightgreen?style=flat-square)](tests)
 
 An official-grade, high-performance **Paperclip AI** adapter designed for running **Google Antigravity** (`agy` CLI) agents locally.
 
@@ -24,7 +24,7 @@ This adapter acts as a drop-in, robust, and type-safe replacement for the deprec
 
 ## 🤖 Supported Models
 
-Every run uses the same approved model in `ANTIGRAVITY_MODEL` and the explicit `--model` argument. The explicit argument is the final routing authority. Free form arguments cannot override either model routing or the permission bypass gate.
+Every run uses the same approved model in `ANTIGRAVITY_MODEL` and the explicit `--model` argument. The explicit argument is the final routing authority. Free form arguments are not supported.
 
 | Model Family | Supported Profiles & Identifiers |
 |---|---|
@@ -39,12 +39,17 @@ This exact inventory and the accepted long flag spellings were locally reverifie
 
 ### Removed model migration
 
-Update stored agent configurations before reloading the adapter:
+Update stored agent configurations before reloading the adapter. Every removed value requires an explicit replacement:
 
-* `gemini-3.5-flash` → choose the exact high, medium, or low route. Medium is the usual parity choice.
-* `claude-sonnet-4.6-thinking` or `claude-sonnet-4.6-standard` → `claude-sonnet-4-6`.
-* `claude-opus-4.6-thinking` → `claude-opus-4-6-thinking`.
-* `gpt-oss-120b` → `gpt-oss-120b-medium`.
+| Removed value | Required replacement before reload |
+| --- | --- |
+| `auto` | Choose one exact supported model identifier. |
+| `gemini-3.5-flash` | Choose the exact high, medium, or low route. Medium is the usual parity choice. |
+| `claude-sonnet-4.6-thinking` or `claude-sonnet-4.6-standard` | Use `claude-sonnet-4-6`. |
+| `claude-opus-4.6-thinking` | Use `claude-opus-4-6-thinking`. |
+| `gpt-oss-120b` | Use `gpt-oss-120b-medium`. |
+
+Stored `extraArgs` and `args` values are also rejected. Remove them and replace each required behavior with a named configuration field before reload.
 
 ---
 
@@ -83,7 +88,6 @@ When configuring a Paperclip Agent, define the following variables in the settin
 | `dangerouslySkipPermissions` | `boolean` | Named opt in gate for `--dangerously-skip-permissions`. | `false` |
 | `cwd` | `string` | Absolute working directory context path fallback. | `process.cwd()` |
 | `timeoutSec` | `number` | Inactivity/run timeout duration in seconds. | `0` (Disabled) |
-| `extraArgs` | `string` | Comma separated custom CLI arguments. Model and permission bypass arguments are rejected. | `""` |
 | `probePrompt` | `string` | Optional transport probe prompt, bounded to 2000 characters. | `"Respond with hello."` |
 | `envVars` | `string` | Multi-line `KEY=VALUE` environment variables. | `""` |
 | `envBindings` | `object` | Structured credentials mappings and secrets references. | `{}` |
@@ -116,7 +120,7 @@ npm run typecheck
 
 ## 🧪 Architecture Quality & Testing (TDD)
 
-We maintain a quality gate enforced by **106 unit and integration tests** running on **Vitest**. The test suite is isolated from production compilation bundles.
+We maintain a quality gate enforced by **124 unit and integration tests** running on **Vitest**. The test suite is isolated from production compilation bundles.
 
 Execute the Test Suite:
 
@@ -125,7 +129,7 @@ npm test
 
 ```
 
-*Runs 106 tests across CLI color event formatters, UI config builders, session serializers, skills symlink managers, execution governance, and environment probes.*
+*Runs 124 tests across CLI color event formatters, UI config builders, session serializers, skills symlink managers, execution governance, and environment probes.*
 
 ---
 
@@ -137,7 +141,7 @@ Whenever you push a version tag starting with `v` (e.g., `v1.0.0`), the pipeline
 
 1. Setup Node 20 and install clean dependencies (`npm ci`).
 2. Run strict compiler typechecks (`npm run typecheck`).
-3. Run all **106 quality tests**. *Any failure aborts publication.*
+3. Run all **124 quality tests**. *Any failure aborts publication.*
 4. Compile production assets.
 5. Publish to the public npm registry.
 6. Create a formal **GitHub Release** with automated notes.

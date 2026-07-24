@@ -26,7 +26,6 @@ import {
   asBoolean,
   asNumber,
   asString,
-  asStringArray,
   buildPaperclipEnv,
   buildInvocationEnvForLogs,
   ensureAbsoluteDirectory,
@@ -39,7 +38,7 @@ import {
 } from "@paperclipai/adapter-utils/server-utils";
 import {
   assertAllowedAntigravityModel,
-  assertGovernedAntigravityArguments,
+  assertNoLegacyAntigravityArguments,
   DEFAULT_ANTIGRAVITY_LOCAL_MODEL,
   SANDBOX_INSTALL_COMMAND,
 } from "../index.js";
@@ -137,7 +136,6 @@ function compileAgentPrompt(
  * @param resumeSessionId - Optional session ID to resume (resets turn contexts).
  * @param workspaces - Active Paperclip workspace mappings to register.
  * @param sandbox - Indicates whether OS and terminal sandboxing is enabled.
- * @param extraArgs - Structured list of user-defined CLI arguments to append.
  * @returns An array representing the formatted CLI arguments list.
  */
 function compileAgyArguments(
@@ -147,7 +145,6 @@ function compileAgyArguments(
   workspaces: unknown[],
   sandbox: boolean,
   dangerouslySkipPermissions: boolean,
-  extraArgs: string[]
 ): string[] {
   const args = ["--model", model];
   if (resumeSessionId) {
@@ -167,9 +164,6 @@ function compileAgyArguments(
   }
   if (sandbox) {
     args.push("--sandbox");
-  }
-  if (extraArgs.length > 0) {
-    args.push(...extraArgs);
   }
   args.push("--print", prompt);
   return args;
@@ -196,13 +190,10 @@ export async function execute(ctx: AdapterExecutionContext): Promise<AdapterExec
   const model = asString(config.model, DEFAULT_ANTIGRAVITY_LOCAL_MODEL).trim();
   const sandbox = asBoolean(config.sandbox, false);
   const dangerouslySkipPermissions = asBoolean(config.dangerouslySkipPermissions, false);
-  const fromExtraArgs = asStringArray(config.extraArgs);
-  const fromLegacyArgs = asStringArray(config.args);
 
   assertAllowedAntigravityModel(model);
-  assertGovernedAntigravityArguments(fromExtraArgs, "extraArgs");
-  assertGovernedAntigravityArguments(fromLegacyArgs, "args");
-  const extraArgs = fromExtraArgs.length > 0 ? fromExtraArgs : fromLegacyArgs;
+  assertNoLegacyAntigravityArguments(config.extraArgs, "extraArgs");
+  assertNoLegacyAntigravityArguments(config.args, "args");
 
   const workspaceContext = parseObject(context.paperclipWorkspace);
   const { cwd, effectiveWorkspaceCwd } = await resolveEffectiveCwd(config, workspaceContext);
@@ -312,7 +303,6 @@ export async function execute(ctx: AdapterExecutionContext): Promise<AdapterExec
       workspaces,
       sandbox,
       dangerouslySkipPermissions,
-      extraArgs,
     );
     
     if (onMeta) {

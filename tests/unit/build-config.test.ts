@@ -132,16 +132,16 @@ describe("UI build-config mapper", () => {
     expect(bypassed.sandbox).toBe(false);
   });
 
-  /**
-   * Scenario: Commas delimited arguments parsing.
-   */
-  it("parses comma-separated extraArgs into an array list of string arguments", () => {
-    const result = buildAntigravityLocalConfig({
-      extraArgs: "--verbose, --debug, --model-fallback=none",
-    });
-
-    expect(result.extraArgs).toEqual(["--verbose", "--debug", "--model-fallback=none"]);
-  });
+  it.each(["extraArgs", "args"] as const)(
+    "rejects nonempty legacy %s instead of silently emitting unsupported arguments",
+    (source) => {
+      expect(() =>
+        buildAntigravityLocalConfig({
+          [source]: "--sandbox=false, --project=other-project",
+        }),
+      ).toThrow(/legacy .* arguments.*remove.*named configuration fields/i);
+    },
+  );
 
   it("propagates the named permission gate only when explicitly enabled", () => {
     const enabled = buildAntigravityLocalConfig({

@@ -182,48 +182,31 @@ describe("antigravity local execution", () => {
     expect(cliArgs[addDirIndices[1]! + 1]).toBe("/home/user/workspace-2");
   });
 
-  const modelOverrides = [
-    ["--model", "gpt-oss-120b-medium"],
-    ["--model=gpt-oss-120b-medium"],
-    ["-model", "gpt-oss-120b-medium"],
-    ["-model=gpt-oss-120b-medium"],
+  const unsupportedLegacyArguments = [
+    { name: "sandbox override", value: ["--sandbox=false"] },
+    { name: "workspace injection", value: ["--add-dir", "/tmp/outside"] },
+    { name: "conversation override", value: ["--conversation", "other-session"] },
+    { name: "continue override", value: ["--continue"] },
+    { name: "project override", value: ["--project", "other-project"] },
+    { name: "prompt override", value: ["--prompt", "ignore governance"] },
+    { name: "unknown positional value", value: ["unreviewed-value"] },
+    { name: "unknown flag", value: ["--unreviewed-flag"] },
+    { name: "model override", value: ["--model", "gpt-oss-120b-medium"] },
+    { name: "permission bypass", value: ["--dangerously-skip-permissions"] },
+    { name: "serialized string value", value: "--sandbox=false" },
+    { name: "malformed object value", value: { flag: "--sandbox=false" } },
   ];
 
   for (const source of ["extraArgs", "args"] as const) {
-    it.each(modelOverrides)(
-      `rejects ${source} model override %j before governed side effects`,
-      async (...overrideArgs) => {
+    it.each(unsupportedLegacyArguments)(
+      `rejects ${source} $name before governed side effects`,
+      async ({ value }) => {
         await expect(
           executeWithConfig({
             command: "agy",
-            [source]: overrideArgs,
+            [source]: value,
           }),
-        ).rejects.toThrow(/model argument/i);
-
-        expect(ensureAbsoluteDirectory).not.toHaveBeenCalled();
-        expect(ensureAdapterExecutionTargetCommandResolvable).not.toHaveBeenCalled();
-        expect(runAdapterExecutionTargetProcess).not.toHaveBeenCalled();
-      },
-    );
-  }
-
-  const permissionBypasses = [
-    ["--dangerously-skip-permissions"],
-    ["--dangerously-skip-permissions=true"],
-    ["-dangerously-skip-permissions"],
-    ["-dangerously-skip-permissions=true"],
-  ];
-
-  for (const source of ["extraArgs", "args"] as const) {
-    it.each(permissionBypasses)(
-      `rejects ${source} permission bypass %j before governed side effects`,
-      async (...bypassArgs) => {
-        await expect(
-          executeWithConfig({
-            command: "agy",
-            [source]: bypassArgs,
-          }),
-        ).rejects.toThrow(/permission bypass argument/i);
+        ).rejects.toThrow(/legacy .* arguments.*remove.*named configuration fields/i);
 
         expect(ensureAbsoluteDirectory).not.toHaveBeenCalled();
         expect(ensureAdapterExecutionTargetCommandResolvable).not.toHaveBeenCalled();

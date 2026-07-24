@@ -68,9 +68,9 @@ export interface AntigravityRawConfigValues {
   model?: string;
   /** The terminal command that executes the Antigravity binary. Defaults to "agy". */
   command?: string;
-  /** Additional command-line arguments entered via the UI, separated by commas. */
+  /** Removed UI field retained only so nonempty stored values receive a migration error. */
   extraArgs?: string;
-  /** Legacy additional command-line arguments, separated by commas. */
+  /** Removed legacy field retained only so nonempty stored values receive a migration error. */
   args?: string;
   /** Legacy block of environment variables in KEY=VALUE format per line. */
   envVars?: string;
@@ -105,9 +105,9 @@ export interface AntigravityAdapterConfig {
   model: string;
   /** The executable binary command. Typically resolves to "agy". */
   command?: string;
-  /** Structured list of additional CLI arguments passed to the Antigravity process. */
+  /** Removed field retained only so runtime validation can reject stored values. */
   extraArgs?: string[];
-  /** Structured list of legacy additional arguments passed to the process. */
+  /** Removed field retained only so runtime validation can reject stored values. */
   args?: string[];
   /** Strongly-typed collection of environment variables injected into the child process. */
   env?: EnvBindings;
