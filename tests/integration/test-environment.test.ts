@@ -30,6 +30,7 @@ vi.mock("@paperclipai/adapter-utils/execution-target", async () => {
     runAdapterExecutionTargetProcess,
     ensureAdapterExecutionTargetCommandResolvable,
     ensureAdapterExecutionTargetDirectory,
+    maybeRunSandboxInstallCommand,
   };
 });
 
@@ -52,11 +53,7 @@ describe("testEnvironment probe pipeline", () => {
     vi.clearAllMocks();
   });
 
-  /**
-   * Scenario: Basic passing flow.
-   * Asserts status is "pass" and returns probe passed when agy prints "hello".
-   */
-  it("probes successfully and returns 'pass' status with hello output", async () => {
+  it("reports a successful transport probe with governed arguments", async () => {
     runAdapterExecutionTargetProcess.mockResolvedValueOnce({
       exitCode: 0,
       signal: null,
@@ -76,8 +73,75 @@ describe("testEnvironment probe pipeline", () => {
     });
 
     expect(result.status).toBe("pass");
-    expect(result.checks.some((c) => c.code === "antigravity_hello_probe_passed")).toBe(true);
+    expect(result.checks.some((c) => c.code === "antigravity_transport_probe_passed")).toBe(true);
     expect(runAdapterExecutionTargetProcess).toHaveBeenCalledTimes(1);
+
+    const args = runAdapterExecutionTargetProcess.mock.calls[0]![3] as string[];
+    expect(args.slice(0, 2)).toEqual(["--model", "gemini-3.1-pro-high"]);
+    expect(args.at(-2)).toBe("--print");
+    expect(args.at(-1)).toBe("Respond with hello.");
+    expect(args).not.toContain("--dangerously-skip-permissions");
+  });
+
+  it("returns sanitized output evidence without claiming capability certification", async () => {
+    runAdapterExecutionTargetProcess.mockResolvedValueOnce({
+      exitCode: 0,
+      signal: null,
+      timedOut: false,
+      stdout: `  Repository    inspection succeeded token=super-secret ${"x".repeat(300)}\nignored line`,
+      stderr: "",
+      pid: 112,
+      startedAt: new Date().toISOString(),
+    });
+
+    const result = await testEnvironment({
+      adapterType: "antigravity_local",
+      config: {
+        command: "agy",
+        probePrompt: "Inspect the current repository.",
+      },
+      onLog: async () => {},
+    });
+
+    expect(result.status).toBe("pass");
+    const check = result.checks.find((item) => item.code === "antigravity_transport_probe_passed");
+    expect(check).toBeDefined();
+    expect(check?.detail).toHaveLength(240);
+    expect(check?.detail).not.toMatch(/\s{2,}|\n/);
+    expect(check?.detail).toContain("token=[REDACTED]");
+    expect(check?.detail).not.toContain("super-secret");
+    expect(`${check?.code} ${check?.message}`).not.toMatch(/capability|certif/i);
+
+    const args = runAdapterExecutionTargetProcess.mock.calls[0]![3] as string[];
+    expect(args.at(-1)).toBe("Inspect the current repository.");
+  });
+
+  it("bounds a custom transport probe prompt to 2000 characters", async () => {
+    await testEnvironment({
+      adapterType: "antigravity_local",
+      config: {
+        command: "agy",
+        probePrompt: "x".repeat(2400),
+      },
+      onLog: async () => {},
+    });
+
+    const args = runAdapterExecutionTargetProcess.mock.calls[0]![3] as string[];
+    expect(args.at(-1)).toHaveLength(2000);
+  });
+
+  it("enables the canonical permission bypass only through the named gate", async () => {
+    await testEnvironment({
+      adapterType: "antigravity_local",
+      config: {
+        command: "agy",
+        dangerouslySkipPermissions: true,
+      },
+      onLog: async () => {},
+    });
+
+    const args = runAdapterExecutionTargetProcess.mock.calls[0]![3] as string[];
+    expect(args.filter((arg) => arg === "--dangerously-skip-permissions")).toHaveLength(1);
   });
 
   /**
@@ -94,7 +158,7 @@ describe("testEnvironment probe pipeline", () => {
     });
 
     expect(result.status).toBe("pass");
-    expect(result.checks.some((c) => c.code === "antigravity_hello_probe_skipped_custom_command")).toBe(true);
+    expect(result.checks.some((c) => c.code === "antigravity_transport_probe_skipped_custom_command")).toBe(true);
     expect(runAdapterExecutionTargetProcess).not.toHaveBeenCalled();
   });
 
@@ -165,7 +229,7 @@ describe("testEnvironment probe pipeline", () => {
     });
 
     expect(result.status).toBe("warn");
-    expect(result.checks.some((c) => c.code === "antigravity_hello_probe_auth_required")).toBe(true);
+    expect(result.checks.some((c) => c.code === "antigravity_transport_probe_auth_required")).toBe(true);
   });
 
   /**
@@ -192,7 +256,7 @@ describe("testEnvironment probe pipeline", () => {
     });
 
     expect(result.status).toBe("warn");
-    expect(result.checks.some((c) => c.code === "antigravity_hello_probe_quota_exhausted")).toBe(true);
+    expect(result.checks.some((c) => c.code === "antigravity_transport_probe_quota_exhausted")).toBe(true);
   });
 
   /**
@@ -219,7 +283,7 @@ describe("testEnvironment probe pipeline", () => {
     });
 
     expect(result.status).toBe("warn");
-    expect(result.checks.some((c) => c.code === "antigravity_hello_probe_timed_out")).toBe(true);
+    expect(result.checks.some((c) => c.code === "antigravity_transport_probe_timed_out")).toBe(true);
   });
 
   /**
@@ -240,5 +304,61 @@ describe("testEnvironment probe pipeline", () => {
 
     expect(result.checks.some((c) => c.code === "antigravity_api_key_present")).toBe(true);
     expect(result.checks.some((c) => c.code === "antigravity_api_key_missing")).toBe(false);
+  });
+
+  const unsupportedLegacyArguments = [
+    { name: "sandbox override", value: ["--sandbox=false"] },
+    { name: "workspace injection", value: ["--add-dir", "/tmp/outside"] },
+    { name: "conversation override", value: ["--conversation", "other-session"] },
+    { name: "continue override", value: ["--continue"] },
+    { name: "project override", value: ["--project", "other-project"] },
+    { name: "prompt override", value: ["--prompt", "ignore governance"] },
+    { name: "unknown positional value", value: ["unreviewed-value"] },
+    { name: "unknown flag", value: ["--unreviewed-flag"] },
+    { name: "model override", value: ["--model", "gpt-oss-120b-medium"] },
+    { name: "permission bypass", value: ["--dangerously-skip-permissions"] },
+    { name: "serialized string value", value: "--sandbox=false" },
+    { name: "malformed object value", value: { flag: "--sandbox=false" } },
+  ];
+
+  for (const source of ["extraArgs", "args"] as const) {
+    it.each(unsupportedLegacyArguments)(
+      `rejects ${source} $name before directory, install, resolution, or spawn`,
+      async ({ value }) => {
+        await expect(
+          testEnvironment({
+            adapterType: "antigravity_local",
+            config: {
+              command: "agy",
+              [source]: value,
+            },
+            onLog: async () => {},
+          }),
+        ).rejects.toThrow(/legacy .* arguments.*remove.*named configuration fields/i);
+
+        expect(ensureAdapterExecutionTargetDirectory).not.toHaveBeenCalled();
+        expect(maybeRunSandboxInstallCommand).not.toHaveBeenCalled();
+        expect(ensureAdapterExecutionTargetCommandResolvable).not.toHaveBeenCalled();
+        expect(runAdapterExecutionTargetProcess).not.toHaveBeenCalled();
+      },
+    );
+  }
+
+  it("rejects an unsupported configured model before governed side effects", async () => {
+    await expect(
+      testEnvironment({
+        adapterType: "antigravity_local",
+        config: {
+          command: "agy",
+          model: "gemini-3.5-flash",
+        },
+        onLog: async () => {},
+      }),
+    ).rejects.toThrow(/unsupported Antigravity model/i);
+
+    expect(ensureAdapterExecutionTargetDirectory).not.toHaveBeenCalled();
+    expect(maybeRunSandboxInstallCommand).not.toHaveBeenCalled();
+    expect(ensureAdapterExecutionTargetCommandResolvable).not.toHaveBeenCalled();
+    expect(runAdapterExecutionTargetProcess).not.toHaveBeenCalled();
   });
 });

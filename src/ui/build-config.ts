@@ -7,9 +7,18 @@
  */
 
 import type { CreateConfigValues } from "@paperclipai/adapter-utils";
-import { DEFAULT_ANTIGRAVITY_LOCAL_MODEL } from "../index.js";
-import type { AntigravityAdapterConfig, EnvBindings } from "../types.js";
-import { parseCommaArgs, parseMultilineLines } from "../utils.js";
+import {
+  assertNoLegacyAntigravityArguments,
+  DEFAULT_ANTIGRAVITY_LOCAL_MODEL,
+} from "../index.js";
+import type {
+  AntigravityAdapterConfig,
+  AntigravityRawConfigValues,
+  EnvBindings,
+} from "../types.js";
+import { parseMultilineLines } from "../utils.js";
+
+export type AntigravityCreateConfigValues = CreateConfigValues & AntigravityRawConfigValues;
 
 /** Regex pattern validating compliance with standard POSIX environment variable name specifications. */
 const ENV_VAR_NAME_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
@@ -95,12 +104,17 @@ function parseEnvBindings(bindings: unknown): Record<string, unknown> {
 
 /**
  * Builds the strongly-typed Antigravity local config structure from Web UI values.
- * Applies model fallbacks, sandboxing bypass, extra args parsing, and merges legacy env vars.
+ * Applies model fallbacks, sandboxing controls, and legacy environment variable migration.
  *
  * @param v - Raw configuration values captured by Paperclip's Web UI.
  * @returns A validated, fully-typed Antigravity configuration structure.
  */
-export function buildAntigravityLocalConfig(v: CreateConfigValues): AntigravityAdapterConfig {
+export function buildAntigravityLocalConfig(
+  v: AntigravityCreateConfigValues,
+): AntigravityAdapterConfig {
+  assertNoLegacyAntigravityArguments(v.extraArgs, "extraArgs");
+  assertNoLegacyAntigravityArguments(v.args, "args");
+
   const ac: AntigravityAdapterConfig = {
     model: v.model || DEFAULT_ANTIGRAVITY_LOCAL_MODEL,
     timeoutSec: 0,
@@ -128,8 +142,11 @@ export function buildAntigravityLocalConfig(v: CreateConfigValues): AntigravityA
   if (v.command) {
     ac.command = v.command;
   }
-  if (v.extraArgs) {
-    ac.extraArgs = parseCommaArgs(v.extraArgs);
+  if (v.dangerouslySkipPermissions === true) {
+    ac.dangerouslySkipPermissions = true;
+  }
+  if (v.probePrompt?.trim()) {
+    ac.probePrompt = v.probePrompt.trim();
   }
   return ac;
 }

@@ -26,7 +26,6 @@ import {
   asBoolean,
   asNumber,
   asString,
-  asStringArray,
   buildPaperclipEnv,
   buildInvocationEnvForLogs,
   ensureAbsoluteDirectory,
@@ -37,7 +36,12 @@ import {
   renderTemplate,
   DEFAULT_PAPERCLIP_AGENT_PROMPT_TEMPLATE,
 } from "@paperclipai/adapter-utils/server-utils";
-import { DEFAULT_ANTIGRAVITY_LOCAL_MODEL, SANDBOX_INSTALL_COMMAND } from "../index.js";
+import {
+  assertAllowedAntigravityModel,
+  assertNoLegacyAntigravityArguments,
+  DEFAULT_ANTIGRAVITY_LOCAL_MODEL,
+  SANDBOX_INSTALL_COMMAND,
+} from "../index.js";
 import { firstNonEmptyLine } from "../utils.js";
 
 const __moduleDir = path.dirname(fileURLToPath(import.meta.url));
@@ -88,9 +92,7 @@ function buildExecutionEnvironment(
   const env: Record<string, string> = { ...buildPaperclipEnv(agent) };
   env.PAPERCLIP_RUN_ID = runId;
 
-  if (model && model !== DEFAULT_ANTIGRAVITY_LOCAL_MODEL) {
-    env.ANTIGRAVITY_MODEL = model;
-  }
+  env.ANTIGRAVITY_MODEL = model;
 
   if (authToken && typeof envConfig.PAPERCLIP_API_KEY !== "string") {
     env.PAPERCLIP_API_KEY = authToken;
@@ -134,17 +136,17 @@ function compileAgentPrompt(
  * @param resumeSessionId - Optional session ID to resume (resets turn contexts).
  * @param workspaces - Active Paperclip workspace mappings to register.
  * @param sandbox - Indicates whether OS and terminal sandboxing is enabled.
- * @param extraArgs - Structured list of user-defined CLI arguments to append.
  * @returns An array representing the formatted CLI arguments list.
  */
 function compileAgyArguments(
   prompt: string,
+  model: string,
   resumeSessionId: string | null,
   workspaces: unknown[],
   sandbox: boolean,
-  extraArgs: string[]
+  dangerouslySkipPermissions: boolean,
 ): string[] {
-  const args = ["--print", prompt];
+  const args = ["--model", model];
   if (resumeSessionId) {
     args.push("--conversation", resumeSessionId);
   }
@@ -157,13 +159,13 @@ function compileAgyArguments(
     }
   }
 
-  args.push("--dangerously-skip-permissions");
+  if (dangerouslySkipPermissions) {
+    args.push("--dangerously-skip-permissions");
+  }
   if (sandbox) {
     args.push("--sandbox");
   }
-  if (extraArgs.length > 0) {
-    args.push(...extraArgs);
-  }
+  args.push("--print", prompt);
   return args;
 }
 
@@ -187,6 +189,11 @@ export async function execute(ctx: AdapterExecutionContext): Promise<AdapterExec
   const command = asString(config.command, "agy");
   const model = asString(config.model, DEFAULT_ANTIGRAVITY_LOCAL_MODEL).trim();
   const sandbox = asBoolean(config.sandbox, false);
+  const dangerouslySkipPermissions = asBoolean(config.dangerouslySkipPermissions, false);
+
+  assertAllowedAntigravityModel(model);
+  assertNoLegacyAntigravityArguments(config.extraArgs, "extraArgs");
+  assertNoLegacyAntigravityArguments(config.args, "args");
 
   const workspaceContext = parseObject(context.paperclipWorkspace);
   const { cwd, effectiveWorkspaceCwd } = await resolveEffectiveCwd(config, workspaceContext);
@@ -207,6 +214,7 @@ export async function execute(ctx: AdapterExecutionContext): Promise<AdapterExec
     executionTargetIsRemote,
     executionCwd: effectiveExecutionCwd,
   });
+  env.ANTIGRAVITY_MODEL = model;
 
   const effectiveEnv = Object.fromEntries(
     Object.entries({ ...process.env, ...env }).filter(
@@ -233,12 +241,6 @@ export async function execute(ctx: AdapterExecutionContext): Promise<AdapterExec
     includeRuntimeKeys: ["HOME"],
     resolvedCommand,
   });
-
-  const extraArgs = (() => {
-    const fromExtraArgs = asStringArray(config.extraArgs);
-    if (fromExtraArgs.length > 0) return fromExtraArgs;
-    return asStringArray(config.args);
-  })();
 
   let restoreRemoteWorkspace: (() => Promise<void>) | null = null;
   let paperclipBridge: Awaited<ReturnType<typeof startAdapterExecutionTargetPaperclipBridge>> = null;
@@ -294,7 +296,14 @@ export async function execute(ctx: AdapterExecutionContext): Promise<AdapterExec
 
   const runAttempt = async (resumeSessionId: string | null) => {
     const workspaces = Array.isArray(context.paperclipWorkspaces) ? context.paperclipWorkspaces : [];
-    const args = compileAgyArguments(prompt, resumeSessionId, workspaces, sandbox, extraArgs);
+    const args = compileAgyArguments(
+      prompt,
+      model,
+      resumeSessionId,
+      workspaces,
+      sandbox,
+      dangerouslySkipPermissions,
+    );
     
     if (onMeta) {
       await onMeta({
@@ -302,7 +311,9 @@ export async function execute(ctx: AdapterExecutionContext): Promise<AdapterExec
         command: resolvedCommand,
         cwd: effectiveExecutionCwd,
         commandNotes: ["Running Antigravity CLI in headless print mode"],
-        commandArgs: args.map((val, idx) => (idx === 1 ? `<prompt ${prompt.length} chars>` : val)),
+        commandArgs: args.map((val, idx) =>
+          idx === args.length - 1 ? `<prompt ${prompt.length} chars>` : val
+        ),
         env: loggedEnv,
         prompt,
         promptMetrics: { promptChars: prompt.length },

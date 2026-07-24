@@ -3,7 +3,7 @@
 [![npm version](https://img.shields.io/npm/v/@weslleycapelari/adapter-antigravity-local.svg?style=flat-square)](https://www.npmjs.com/package/@weslleycapelari/adapter-antigravity-local)
 [![Build & Test Status](https://img.shields.io/github/actions/workflow/status/weslleycapelari/adapter-antigravity-local/publish.yml?style=flat-square)](https://github.com/weslleycapelari/adapter-antigravity-local/actions)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg?style=flat-square)](LICENSE)
-[![Tests Passed](https://img.shields.io/badge/Tests--Passed-62%20/%2062-brightgreen?style=flat-square)](tests)
+[![Tests Passed](https://img.shields.io/badge/Tests--Passed-124%20/%20124-brightgreen?style=flat-square)](tests)
 
 An official-grade, high-performance **Paperclip AI** adapter designed for running **Google Antigravity** (`agy` CLI) agents locally.
 
@@ -13,28 +13,43 @@ This adapter acts as a drop-in, robust, and type-safe replacement for the deprec
 
 ## ⚡ Key Features
 
-- **🚀 Native Go CLI Performance**: Spawns the local `agy` binary with fast startup times, low system footprint, and real-time terminal stdout streaming.
-- **📂 Multi-Workspace Sync**: Automatically registers and mounts multiple active Paperclip workspaces into `agy` using repeatable `--add-dir <cwd>` arguments.
-- **⚙️ Headless Resiliency**: Enforces unattended command executions with `--dangerously-skip-permissions` to bypass OS prompt gates in headless containers.
-- **🔒 Isolated Sandboxing**: Enforces strict execution limits and file-system restrictions by appending the `--sandbox` parameter.
-- **🛠️ Self-Testing Diagnostics**: Bundles the `testEnvironment` probe checking command availability, workspace permissions, environment variables, and live API credentials via an active "hello" telemetry probe.
-- **🛡️ Edge Case Mitigation**: Built-in regex parsers resistant to irregular spacing, multiline empty logs, case-insensitive outputs, and rate limits (HTTP 429).
+* **🚀 Native Go CLI Performance**: Spawns the local `agy` binary with fast startup times, low system footprint, and real time terminal stdout streaming.
+* **📂 Multi Workspace Sync**: Automatically registers and mounts multiple active Paperclip workspaces into `agy` using repeatable `--add-dir <cwd>` arguments.
+* **⚙️ Governed Headless Execution**: Honors Antigravity permission prompts by default. The bypass is available only through the named, auditable `dangerouslySkipPermissions` field.
+* **🔒 Isolated Sandboxing**: Enforces strict execution limits and file system restrictions by appending the `--sandbox` parameter.
+* **🛠️ Transport Diagnostics**: The bounded `testEnvironment` probe checks directory access, command resolution, authentication transport, quota responses, timeout behavior, and process execution.
+* **🛡️ Edge Case Mitigation**: Built in regex parsers resistant to irregular spacing, multiline empty logs, case insensitive outputs, and rate limits (HTTP 429).
 
 ---
 
 ## 🤖 Supported Models
 
-Models are routed dynamically via the `ANTIGRAVITY_MODEL` environment variable (rather than invalid CLI flags).
+Every run uses the same approved model in `ANTIGRAVITY_MODEL` and the explicit `--model` argument. The explicit argument is the final routing authority. Free form arguments are not supported.
 
 | Model Family | Supported Profiles & Identifiers |
 |---|---|
-| **Gemini 3.5 Flash** | `gemini-3.5-flash` |
+| **Gemini 3.6 Flash** | `gemini-3.6-flash-high`, `gemini-3.6-flash-medium`, `gemini-3.6-flash-low` |
+| **Gemini 3.5 Flash** | `gemini-3.5-flash-high`, `gemini-3.5-flash-medium`, `gemini-3.5-flash-low` |
 | **Gemini 3.1 Pro** | `gemini-3.1-pro-high`, `gemini-3.1-pro-low` |
-| **Claude Sonnet 4.6** | `claude-sonnet-4.6-thinking`, `claude-sonnet-4.6-standard` |
-| **Claude Opus 4.6** | `claude-opus-4.6-thinking` |
+| **Claude Sonnet 4.6** | `claude-sonnet-4-6` |
+| **Claude Opus 4.6** | `claude-opus-4-6-thinking` |
 | **GPT-OSS 120B** | `gpt-oss-120b-medium` |
 
-> *Note: Model availability depends on your local Antigravity installation and configuration.*
+This exact inventory and the accepted long flag spellings were locally reverified against Agy 1.1.6. No short model or permission bypass alias is accepted by that parser.
+
+### Removed model migration
+
+Update stored agent configurations before reloading the adapter. Every removed value requires an explicit replacement:
+
+| Removed value | Required replacement before reload |
+| --- | --- |
+| `auto` | Choose one exact supported model identifier. |
+| `gemini-3.5-flash` | Choose the exact high, medium, or low route. Medium is the usual parity choice. |
+| `claude-sonnet-4.6-thinking` or `claude-sonnet-4.6-standard` | Use `claude-sonnet-4-6`. |
+| `claude-opus-4.6-thinking` | Use `claude-opus-4-6-thinking`. |
+| `gpt-oss-120b` | Use `gpt-oss-120b-medium`. |
+
+Stored `extraArgs` and `args` values are also rejected. Remove them and replace each required behavior with a named configuration field before reload.
 
 ---
 
@@ -68,13 +83,16 @@ When configuring a Paperclip Agent, define the following variables in the settin
 | Option Key | Type | Description | Default |
 | --- | --- | --- | --- |
 | `command` | `string` | Binary command executable path or system command name. | `"agy"` |
-| `model` | `string` | Target model profile or custom model name (binds to env). | `"claude-sonnet-4.6-thinking"` |
-| `sandbox` | `boolean` | Enforces strict OS/Terminal sandbox jail isolation. | `false` |
+| `model` | `string` | Approved model ID, enforced through the environment and explicit CLI argument. | `"gemini-3.1-pro-high"` |
+| `sandbox` | `boolean` | Enforces strict OS and terminal sandbox isolation. | `true` through the Web UI; `false` when omitted from raw config |
+| `dangerouslySkipPermissions` | `boolean` | Named opt in gate for `--dangerously-skip-permissions`. | `false` |
 | `cwd` | `string` | Absolute working directory context path fallback. | `process.cwd()` |
 | `timeoutSec` | `number` | Inactivity/run timeout duration in seconds. | `0` (Disabled) |
-| `extraArgs` | `string` | Comma-separated list of custom CLI parameters. | `""` |
+| `probePrompt` | `string` | Optional transport probe prompt, bounded to 2000 characters. | `"Respond with hello."` |
 | `envVars` | `string` | Multi-line `KEY=VALUE` environment variables. | `""` |
 | `envBindings` | `object` | Structured credentials mappings and secrets references. | `{}` |
+
+The environment test reports transport and process execution only. Nonempty output is returned as sanitized, bounded evidence. It is not capability certification. Certify real repository behavior separately through a governed Paperclip capability canary and crossed review.
 
 ---
 
@@ -102,7 +120,7 @@ npm run typecheck
 
 ## 🧪 Architecture Quality & Testing (TDD)
 
-We maintain a senior-grade quality gate enforced by **62 unit & integration tests** running on **Vitest**. The test suite is isolated from production compilation bundles.
+We maintain a quality gate enforced by **124 unit and integration tests** running on **Vitest**. The test suite is isolated from production compilation bundles.
 
 Execute the Test Suite:
 
@@ -111,7 +129,7 @@ npm test
 
 ```
 
-*Runs 62 tests across CLI color event formatters, UI config builders, session serializers, skills symlink managers, and environment probes in less than `0.6s`.*
+*Runs 124 tests across CLI color event formatters, UI config builders, session serializers, skills symlink managers, execution governance, and environment probes.*
 
 ---
 
@@ -123,7 +141,7 @@ Whenever you push a version tag starting with `v` (e.g., `v1.0.0`), the pipeline
 
 1. Setup Node 20 and install clean dependencies (`npm ci`).
 2. Run strict compiler typechecks (`npm run typecheck`).
-3. Run all **62 quality tests**. *Any failure aborts publication.*
+3. Run all **124 quality tests**. *Any failure aborts publication.*
 4. Compile production assets.
 5. Publish to the public npm registry.
 6. Create a formal **GitHub Release** with automated notes.

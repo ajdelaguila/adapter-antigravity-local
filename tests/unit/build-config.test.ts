@@ -20,6 +20,7 @@ describe("UI build-config mapper", () => {
       graceSec: 15,
       sandbox: true, // defaults to true unless dangerouslyBypassSandbox is true
     });
+    expect(result.dangerouslySkipPermissions).toBeUndefined();
   });
 
   /**
@@ -131,14 +132,34 @@ describe("UI build-config mapper", () => {
     expect(bypassed.sandbox).toBe(false);
   });
 
-  /**
-   * Scenario: Commas delimited arguments parsing.
-   */
-  it("parses comma-separated extraArgs into an array list of string arguments", () => {
+  it.each(["extraArgs", "args"] as const)(
+    "rejects nonempty legacy %s instead of silently emitting unsupported arguments",
+    (source) => {
+      expect(() =>
+        buildAntigravityLocalConfig({
+          [source]: "--sandbox=false, --project=other-project",
+        }),
+      ).toThrow(/legacy .* arguments.*remove.*named configuration fields/i);
+    },
+  );
+
+  it("propagates the named permission gate only when explicitly enabled", () => {
+    const enabled = buildAntigravityLocalConfig({
+      dangerouslySkipPermissions: true,
+    });
+    expect(enabled.dangerouslySkipPermissions).toBe(true);
+
+    const disabled = buildAntigravityLocalConfig({
+      dangerouslySkipPermissions: false,
+    });
+    expect(disabled.dangerouslySkipPermissions).toBeUndefined();
+  });
+
+  it("propagates a nonempty custom transport probe prompt at runtime", () => {
     const result = buildAntigravityLocalConfig({
-      extraArgs: "--verbose, --debug, --model-fallback=none",
+      probePrompt: "Return the active repository name.",
     });
 
-    expect(result.extraArgs).toEqual(["--verbose", "--debug", "--model-fallback=none"]);
+    expect(result.probePrompt).toBe("Return the active repository name.");
   });
 });
