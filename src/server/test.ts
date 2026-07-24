@@ -1,7 +1,7 @@
 /**
  * @fileoverview Environment connection probe and diagnostic checks for Antigravity local executions.
  * Performs deep, step-by-step diagnostic checks validating filesystem permissions, CLI presence,
- * credentials, sandboxing triggers, and live API connectivity through a hello telemetry probe.
+ * credentials, sandboxing triggers, and live API transport through a bounded probe.
  * 
  * @copyright Antigravity Adapter Contributors
  * @license MIT
@@ -30,7 +30,12 @@ import {
   describeAdapterExecutionTarget,
   resolveAdapterExecutionTargetCwd,
 } from "@paperclipai/adapter-utils/execution-target";
-import { DEFAULT_ANTIGRAVITY_LOCAL_MODEL, SANDBOX_INSTALL_COMMAND } from "../index.js";
+import {
+  assertAllowedAntigravityModel,
+  assertGovernedAntigravityArguments,
+  DEFAULT_ANTIGRAVITY_LOCAL_MODEL,
+  SANDBOX_INSTALL_COMMAND,
+} from "../index.js";
 import { detectAntigravityAuthRequired, detectAntigravityQuotaExhausted } from "./parse.js";
 import { firstNonEmptyLine, commandLooksLike, isNonEmptyString } from "../utils.js";
 
@@ -62,7 +67,16 @@ function summarizeProbeDetail(stdout: string, stderr: string): string | null {
   if (!raw) {
     return null;
   }
-  const clean = raw.replace(/\s+/g, " ").trim();
+  const clean = raw
+    .replace(/\u001B\[[0-?]*[ -/]*[@-~]/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/\bBearer\s+\S+/gi, "Bearer [REDACTED]")
+    .replace(
+      /\b(api[_-]?key|token|secret|password)\s*([:=])\s*[^\s,;]+/gi,
+      "$1$2[REDACTED]",
+    )
+    .replace(/\bsk-[A-Za-z0-9_-]{8,}\b/g, "[REDACTED]");
   const max = 240;
   return clean.length > max ? `${clean.slice(0, max - 1)}…` : clean;
 }
@@ -108,7 +122,10 @@ async function checkWorkingDirectory(
  * @param config - The parsed adapter configuration dictionary.
  * @returns Object mapping env key-value pairs.
  */
-function resolveExecutionEnvironment(config: Record<string, unknown>): Record<string, string> {
+function resolveExecutionEnvironment(
+  config: Record<string, unknown>,
+  model: string,
+): Record<string, string> {
   const envConfig = parseObject(config.env);
   const env: Record<string, string> = {};
   
@@ -118,10 +135,7 @@ function resolveExecutionEnvironment(config: Record<string, unknown>): Record<st
     }
   }
 
-  const model = asString(config.model, DEFAULT_ANTIGRAVITY_LOCAL_MODEL).trim();
-  if (model && model !== DEFAULT_ANTIGRAVITY_LOCAL_MODEL) {
-    env.ANTIGRAVITY_MODEL = model;
-  }
+  env.ANTIGRAVITY_MODEL = model;
 
   return env;
 }
@@ -158,53 +172,56 @@ function checkApiCredentials(
 }
 
 /**
- * Performs a live telemetry "hello" probe calling the executable with basic prompts
- * to confirm API reachability, sandbox limits, turn safety, and license status.
+ * Performs a bounded live probe to confirm command transport and execution.
  *
  * @param runId - Unique check run identifier.
  * @param target - The execution target location metadata.
  * @param command - Fully qualified executable path or command name.
  * @param cwd - Absolute working directory context path.
  * @param env - Loaded environment bindings dictionary.
- * @param config - The raw adapter configuration dictionary.
+ * @param model - The validated model route.
+ * @param sandbox - Whether the Agy sandbox flag is enabled.
+ * @param dangerouslySkipPermissions - Whether the named permission bypass gate is enabled.
+ * @param extraArgs - Validated free form arguments.
+ * @param probePrompt - Bounded transport probe prompt.
+ * @param helloProbeTimeoutSec - Probe timeout in seconds.
  * @param checks - Accumulator array to push results into.
  */
-async function performHelloTelemetryProbe(
+async function performTransportProbe(
   runId: string,
   target: AdapterExecutionTarget | null,
   command: string,
   cwd: string,
   env: Record<string, string>,
-  config: Record<string, unknown>,
+  model: string,
+  sandbox: boolean,
+  dangerouslySkipPermissions: boolean,
+  extraArgs: string[],
+  probePrompt: string,
+  helloProbeTimeoutSec: number,
   checks: AdapterEnvironmentCheck[],
 ): Promise<void> {
   if (!commandLooksLike(command, "agy")) {
     checks.push({
-      code: "antigravity_hello_probe_skipped_custom_command",
+      code: "antigravity_transport_probe_skipped_custom_command",
       level: "info",
-      message: "Skipped hello probe because command is not `agy`.",
+      message: "Skipped the transport probe because command is not `agy`.",
       detail: command,
     });
     return;
   }
 
-  const sandbox = asBoolean(config.sandbox, false);
-  const helloProbeTimeoutSec = Math.max(1, asNumber(config.helloProbeTimeoutSec, 60));
-  
-  const extraArgs = (() => {
-    const fromExtraArgs = asStringArray(config.extraArgs);
-    if (fromExtraArgs.length > 0) return fromExtraArgs;
-    return asStringArray(config.args);
-  })();
-
-  const args = ["--print", "Respond with hello."];
-  args.push("--dangerously-skip-permissions");
+  const args = ["--model", model];
+  if (dangerouslySkipPermissions) {
+    args.push("--dangerously-skip-permissions");
+  }
   if (sandbox) {
     args.push("--sandbox");
   }
   if (extraArgs.length > 0) {
     args.push(...extraArgs);
   }
+  args.push("--print", probePrompt);
 
   const probe = await runAdapterExecutionTargetProcess(
     runId,
@@ -234,7 +251,7 @@ async function performHelloTelemetryProbe(
 
   if (quotaMeta.exhausted) {
     checks.push({
-      code: "antigravity_hello_probe_quota_exhausted",
+      code: "antigravity_transport_probe_quota_exhausted",
       level: "warn",
       message: "Antigravity API key is over quota.",
       ...(detail ? { detail } : {}),
@@ -242,35 +259,30 @@ async function performHelloTelemetryProbe(
     });
   } else if (probe.timedOut) {
     checks.push({
-      code: "antigravity_hello_probe_timed_out",
+      code: "antigravity_transport_probe_timed_out",
       level: "warn",
-      message: "Antigravity hello probe timed out.",
+      message: "Antigravity transport probe timed out.",
       hint: "Retry the probe. If this persists, verify Antigravity can run manually.",
     });
   } else if ((probe.exitCode ?? 1) === 0) {
-    const summary = probe.stdout.trim().toLowerCase();
-    const hasHello = summary.includes("hello") || summary.includes("olá");
-    
     checks.push({
-      code: hasHello ? "antigravity_hello_probe_passed" : "antigravity_hello_probe_unexpected_output",
-      level: hasHello ? "info" : "warn",
-      message: hasHello
-        ? "Antigravity hello probe succeeded."
-        : "Antigravity probe ran but did not return `hello` or `olá` as expected.",
-      ...(summary ? { detail: summary.slice(0, 240) } : {}),
+      code: "antigravity_transport_probe_passed",
+      level: "info",
+      message: "Antigravity transport probe completed successfully.",
+      ...(detail ? { detail } : {}),
     });
   } else if (authMeta.requiresAuth) {
     checks.push({
-      code: "antigravity_hello_probe_auth_required",
+      code: "antigravity_transport_probe_auth_required",
       level: "warn",
       message: "Antigravity CLI is installed, but authentication is missing.",
       ...(detail ? { detail } : {}),
     });
   } else {
     checks.push({
-      code: "antigravity_hello_probe_failed",
+      code: "antigravity_transport_probe_failed",
       level: "error",
-      message: "Antigravity hello probe failed.",
+      message: "Antigravity transport probe failed.",
       ...(detail ? { detail } : {}),
     });
   }
@@ -289,6 +301,21 @@ export async function testEnvironment(
   const checks: AdapterEnvironmentCheck[] = [];
   const config = parseObject(ctx.config);
   const command = asString(config.command, "agy");
+  const model = asString(config.model, DEFAULT_ANTIGRAVITY_LOCAL_MODEL).trim();
+  const sandbox = asBoolean(config.sandbox, false);
+  const dangerouslySkipPermissions = asBoolean(config.dangerouslySkipPermissions, false);
+  const fromExtraArgs = asStringArray(config.extraArgs);
+  const fromLegacyArgs = asStringArray(config.args);
+  const extraArgs = fromExtraArgs.length > 0 ? fromExtraArgs : fromLegacyArgs;
+  const defaultProbePrompt = "Respond with hello.";
+  const configuredProbePrompt = asString(config.probePrompt, "").trim();
+  const probePrompt = (configuredProbePrompt || defaultProbePrompt).slice(0, 2000);
+  const helloProbeTimeoutSec = Math.max(1, asNumber(config.helloProbeTimeoutSec, 60));
+
+  assertAllowedAntigravityModel(model);
+  assertGovernedAntigravityArguments(fromExtraArgs, "extraArgs");
+  assertGovernedAntigravityArguments(fromLegacyArgs, "args");
+
   const target = ctx.executionTarget ?? null;
   const targetIsRemote = target?.kind === "remote";
   const cwd = resolveAdapterExecutionTargetCwd(target, asString(config.cwd, ""), process.cwd());
@@ -311,7 +338,7 @@ export async function testEnvironment(
   checks.push(cwdCheck);
 
   // Step 2: Build execution environment variable mappings
-  const env = resolveExecutionEnvironment(config);
+  const env = resolveExecutionEnvironment(config, model);
   const runtimeEnv = ensurePathInEnv({ ...process.env, ...env });
 
   // Step 3: Handle sandbox execution installs if sandbox configurations are active
@@ -350,10 +377,23 @@ export async function testEnvironment(
   const credsCheck = checkApiCredentials(env, targetIsRemote);
   checks.push(credsCheck);
 
-  // Step 6: Spawn live "hello" telemetry probe if directories and executables resolved correctly
+  // Step 6: Spawn the bounded transport probe if directories and executables resolved correctly
   const canRunProbe = cwdCheck.code === "antigravity_cwd_valid" && commandResolvable;
   if (canRunProbe) {
-    await performHelloTelemetryProbe(runId, target, command, cwd, env, config, checks);
+    await performTransportProbe(
+      runId,
+      target,
+      command,
+      cwd,
+      env,
+      model,
+      sandbox,
+      dangerouslySkipPermissions,
+      extraArgs,
+      probePrompt,
+      helloProbeTimeoutSec,
+      checks,
+    );
   }
 
   return {

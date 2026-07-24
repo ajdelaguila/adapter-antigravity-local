@@ -64,7 +64,7 @@ export interface AntigravityRawConfigValues {
   instructionsFilePath?: string;
   /** The initial prompt execution template containing dynamic wildcards/tags. */
   promptTemplate?: string;
-  /** The AI model identifier (e.g., "gemini-3.5-flash"). */
+  /** The approved AI model identifier (e.g., "gemini-3.5-flash-medium"). */
   model?: string;
   /** The terminal command that executes the Antigravity binary. Defaults to "agy". */
   command?: string;
@@ -78,6 +78,10 @@ export interface AntigravityRawConfigValues {
   envBindings?: unknown;
   /** If true, dangerously bypasses the operating system security sandbox. */
   dangerouslyBypassSandbox?: boolean;
+  /** If true, explicitly allows Antigravity to bypass its permission prompts. */
+  dangerouslySkipPermissions?: boolean;
+  /** Optional prompt used by the bounded transport probe. */
+  probePrompt?: string;
   /** The global run timeout in seconds for agent execution. */
   timeoutSec?: unknown;
   /** The grace period in seconds before forcibly killing the process with SIGKILL. */
@@ -97,7 +101,7 @@ export interface AntigravityAdapterConfig {
   instructionsFilePath?: string;
   /** The compiled template of the orchestrator agent prompt. */
   promptTemplate?: string;
-  /** The unique model identifier (e.g., "claude-sonnet-4.6-thinking" or "auto"). */
+  /** The approved model identifier passed through ANTIGRAVITY_MODEL and --model. */
   model: string;
   /** The executable binary command. Typically resolves to "agy". */
   command?: string;
@@ -109,6 +113,10 @@ export interface AntigravityAdapterConfig {
   env?: EnvBindings;
   /** Indicates whether CLI terminal and file system security restrictions are enabled. */
   sandbox?: boolean;
+  /** Explicit permission gate for --dangerously-skip-permissions. */
+  dangerouslySkipPermissions?: boolean;
+  /** Optional prompt used by the bounded transport probe. */
+  probePrompt?: string;
   /** The inactivity timeout in seconds. Zero indicates unlimited execution time. */
   timeoutSec?: number;
   /** The process termination grace period in seconds after SIGTERM. Defaults to 15. */
@@ -141,7 +149,7 @@ export interface AntigravitySessionParams extends Record<string, unknown> {
  * Structured definition of a model supported by the adapter, mapped to Paperclip's graphical interface.
  */
 export interface AntigravityModelDefinition {
-  /** Technical ID passed to the ANTIGRAVITY_MODEL environment variable (e.g., "claude-sonnet-4.6-thinking"). */
+  /** Technical ID passed through ANTIGRAVITY_MODEL and the explicit --model flag. */
   id: string;
   /** User-friendly label displayed in Paperclip's web console (e.g., "Claude Sonnet 4.6 (Thinking)"). */
   label: string;
